@@ -202,13 +202,25 @@ with col2:
 
 if uploaded_csv is not None:
     try:
-        # Obsługa zarówno średnika, jak i przecinka w plikach CSV
-        loaded_df = pd.read_csv(uploaded_csv, sep=None, engine="python")
+        # Najpierw próbujemy średnika (eksport z aplikacji i polski Excel), potem przecinka
+        uploaded_csv.seek(0)
+        loaded_df = pd.read_csv(uploaded_csv, sep=";", encoding="utf-8-sig")
+        if len(loaded_df.columns) < 2:
+            uploaded_csv.seek(0)
+            loaded_df = pd.read_csv(uploaded_csv, sep=",", encoding="utf-8-sig")
+
+        # Czyszczenie nazw kolumn (usunięcie spacji, BOM i ujednolicenie wielkości liter)
+        loaded_df.columns = [str(c).strip().lstrip("\ufeff").upper() for c in loaded_df.columns]
+
+        # Obsługa zarówno nagłówka 'EN', jak i 'ENG'
+        if "ENG" in loaded_df.columns and "EN" not in loaded_df.columns:
+            loaded_df = loaded_df.rename(columns={"ENG": "EN"})
+
         if {"PL", "EN"}.issubset(loaded_df.columns):
-            st.session_state.phrases_df = loaded_df[["PL", "EN"]]
-            st.success(f"Wczytano {len(loaded_df)} fraz z pliku CSV.")
+            st.session_state.phrases_df = loaded_df[["PL", "EN"]].dropna(how="all")
+            st.success(f"Wczytano {len(st.session_state.phrases_df)} fraz z pliku CSV.")
         else:
-            st.error("Plik CSV musi mieć kolumny PL oraz EN.")
+            st.error(f"Plik CSV musi mieć kolumny PL oraz EN (wykryto: {list(loaded_df.columns)}).")
     except Exception as e:
         st.error(f"Błąd odczytu CSV: {e}")
 
